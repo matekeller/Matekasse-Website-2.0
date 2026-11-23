@@ -9,54 +9,68 @@ import {
   revokeMatekasseSession,
 } from '../db/db'
 
+const REFRESH_MARGIN_SECONDS = 60
+
+// Whole seconds until the token expires, undefined if unknown.
+const getSecondsLeft = (token: string): number | undefined => {
+  try {
+    const { exp } = jwtDecode(token)
+    return exp === undefined ? undefined : (
+        Math.floor(exp - DateTime.now().toSeconds())
+      )
+  } catch {
+    return undefined
+  }
+}
+
 export const saveSession = async (tokens: AuthTokens): Promise<void> => {
   const cookieStore = await cookies()
 
   const options = {
-    expires: DateTime.now().plus({ hours: 24 }).toJSDate(),
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax' as const,
   }
-  cookieStore.set('matekasseJWT', tokens.accessToken, options)
-  cookieStore.set('matekasseRefreshToken', tokens.refreshToken, options)
+  // Each cookie lasts as long as its token, refresh tokens 30 days.
+  cookieStore.set('matekasseJWT', tokens.accessToken, {
+    ...options,
+    maxAge: getSecondsLeft(tokens.accessToken),
+  })
+  cookieStore.set('matekasseRefreshToken', tokens.refreshToken, {
+    ...options,
+    maxAge: getSecondsLeft(tokens.refreshToken),
+  })
 }
 
+// Throws if the backend is unreachable, as the user is not signed out then.
 export const getSession = async (): Promise<string | undefined> => {
   const cookieStore = await cookies()
-  const mateCookie = cookieStore.get('matekasseJWT')
-  let accessTokenValid = false
-  if (mateCookie !== undefined) {
-    try {
-      const jwtPayload = jwtDecode(mateCookie.value)
-      accessTokenValid =
-        jwtPayload.exp !== undefined &&
-        DateTime.fromSeconds(jwtPayload.exp) > DateTime.now()
+  const accessToken = cookieStore.get('matekasseJWT')?.value
+  const secondsLeft =
+    accessToken === undefined ? 0 : (getSecondsLeft(accessToken) ?? 0)
 
-      if (
-        accessTokenValid &&
-        jwtPayload.exp !== undefined &&
-        DateTime.fromSeconds(jwtPayload.exp) >
-          DateTime.now().plus({ seconds: 60 })
-      ) {
-        return mateCookie.value
-      }
-    } catch (error) {
-      console.error('Error while verifying session.', error)
-    }
+  if (secondsLeft > REFRESH_MARGIN_SECONDS) {
+    return accessToken
   }
+  const stillValidToken = secondsLeft > 0 ? accessToken : undefined
 
   const refreshToken = cookieStore.get('matekasseRefreshToken')?.value
-  if (refreshToken !== undefined) {
-    const tokens = await refreshMatekasseSession(refreshToken)
-    if (tokens !== null) {
-      await saveSession(tokens)
-      return tokens.accessToken
-    }
-    return accessTokenValid ? mateCookie?.value : undefined
+  if (refreshToken === undefined) {
+    cookieStore.delete('matekasseJWT')
+    return undefined
   }
-  cookieStore.delete('matekasseJWT')
-  return undefined
+
+  let tokens: AuthTokens | null
+  try {
+    tokens = await refreshMatekasseSession(refreshToken)
+  } catch (error) {
+    if (stillValidToken !== undefined) return stillValidToken
+    throw error
+  }
+  if (tokens === null) return stillValidToken
+
+  await saveSession(tokens)
+  return tokens.accessToken
 }
 
 export const deleteSession = async (): Promise<void> => {

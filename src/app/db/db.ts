@@ -101,35 +101,35 @@ export const createMatekasseSession = async (
   }
 }
 
+// Null if the backend rejects the refresh token, throws if it is unreachable.
 export const refreshMatekasseSession = async (
   refreshToken: string,
 ): Promise<AuthTokens | null> => {
-  try {
-    const response = await fetch('https://api.matekasse.de/graphql', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify(
-        gql.mutation({
-          operation: 'refreshSession',
-          variables: { refreshToken },
-          fields: ['accessToken', 'refreshToken', 'expiresIn'],
-        }),
-      ),
-    })
-    const result = (await response.json()) as {
-      data?: { refreshSession: AuthTokens }
-      errors?: { message: string }[]
-    }
-    return response.ok && !result.errors ?
-        (result.data?.refreshSession ?? null)
-      : null
-  } catch (error) {
-    console.error('Error while refreshing session.', error)
-    return null
+  const response = await fetch('https://api.matekasse.de/graphql', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify(
+      gql.mutation({
+        operation: 'refreshSession',
+        variables: { refreshToken },
+        fields: ['accessToken', 'refreshToken', 'expiresIn'],
+      }),
+    ),
+  })
+  if (!response.ok) {
+    throw new Error(`Refreshing the session failed with ${response.status}`)
   }
+
+  const result = (await response.json()) as {
+    data?: { refreshSession: AuthTokens } | null
+    errors?: { message: string }[]
+  }
+  return result.errors === undefined ?
+      (result.data?.refreshSession ?? null)
+    : null
 }
 
 export const revokeMatekasseSession = async (

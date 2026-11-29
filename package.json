@@ -55,5 +55,10 @@
     "tailwindcss": "^4.0.9",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.26.1"
+  },
+  "overrides": {
+    "@cloudflare/next-on-pages": {
+      "@cloudflare/workers-types": ">=4.20240208.0"
+    }
   }
 }

@@ -1,13 +1,16 @@
 name: Renovate
 
 on:
-  # GitHub often delays runs on the full hour by hours. The second is a fallback.
   schedule:
-    - cron: '17 12 * * 5'
-      timezone: 'Europe/Berlin'
-    - cron: '47 14 * * 5'
-      timezone: 'Europe/Berlin'
+    - cron: '7 */6 * * 0-4,6'
+      timezone: Europe/Berlin
+    - cron: '7 * * * 5'
+      timezone: Europe/Berlin
   workflow_dispatch:
+  issues:
+    types: [edited]
+  pull_request:
+    types: [edited]
 
 permissions: {}
 
@@ -17,8 +20,12 @@ concurrency:
 
 jobs:
   renovate:
+    if: >-
+          github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+          github.event.sender.type != 'Bot' && (github.event.issue.title == 'Dependency Dashboard' ||
+          startsWith(github.event.pull_request.head.ref, 'renovate/'))
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 120
     steps:
       - name: Create GitHub App token
         id: app-token

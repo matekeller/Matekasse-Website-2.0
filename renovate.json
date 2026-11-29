@@ -5,7 +5,7 @@
     "group:all",
     "helpers:pinGitHubActionDigests"
   ],
-  "constraints": { "npm": "^10" },
+  "constraints": { "npm": "^11" },
   "minimumReleaseAge": "5 days",
   "lockFileMaintenance": { "enabled": true, "schedule": ["at any time"] },
   "prHourlyLimit": 0,

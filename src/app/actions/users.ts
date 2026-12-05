@@ -1,15 +1,21 @@
+import { jwtDecode } from 'jwt-decode'
+import { mutate } from 'swr'
 import { z } from 'zod'
 import {
   ActionState,
   AddSmartcardFormSchema,
   RegisterFormSchema,
   UpdateBluecardIDFormSchema,
+  UpdatePasswordFormSchema,
 } from '../lib/definitions'
 import {
   addSmartcardToUser,
+  createMatekasseSession,
   registerUser,
   updateBluecardID as updateMatekasseBluecardID,
+  updateUserPassword,
 } from '../db/db'
+import { saveSession } from '../lib/session'
 
 export const updateBluecardID = async (
   state: ActionState,
@@ -110,6 +116,49 @@ export const addSmartcard = async (
       message:
         'An error occurred while adding the smartcard: ' +
         (addSmartcardResponse.errors?.join(', ') ?? 'unknown error'),
+    }
+  }
+
+  return { success: true }
+}
+
+export const updatePassword = async (
+  state: ActionState,
+  formData: FormData,
+): Promise<ActionState> => {
+  const validatedFields = UpdatePasswordFormSchema.safeParse({
+    username: formData.get('username'),
+    password: formData.get('password'),
+    session: formData.get('session'),
+  })
+
+  if (!validatedFields.success) {
+    return { errors: z.flattenError(validatedFields.error).fieldErrors }
+  }
+
+  const { username, password, session } = validatedFields.data
+
+  const updatePasswordResponse = await updateUserPassword(
+    session,
+    username,
+    password,
+  )
+
+  if (updatePasswordResponse.data == null) {
+    return {
+      message:
+        'An error occurred while updating the password: ' +
+        (updatePasswordResponse.errors?.join(', ') ?? 'unknown error'),
+    }
+  }
+
+  // The backend signs the user out everywhere, including here if it is us.
+  if (jwtDecode(session).sub === username) {
+    const loginResponse = await createMatekasseSession(username, password)
+
+    if (loginResponse?.tokens != null) {
+      await saveSession(loginResponse.tokens)
+      await mutate('/api/session', loginResponse.tokens.accessToken)
     }
   }
 

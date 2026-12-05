@@ -139,6 +139,13 @@ export const AddSmartcardFormSchema = z.object({
   session: z.string().trim(),
 })
 
+export const UpdatePasswordFormSchema = z.object({
+  username: z.string().trim().min(1, 'Select a user'),
+  // Trimmed, as the login form trims it too.
+  password: z.string().trim().min(1, 'Enter a new password'),
+  session: z.string().trim(),
+})
+
 export interface ActionState {
   success?: boolean
   message?: string

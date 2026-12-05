@@ -1,7 +1,7 @@
 'use client'
-import { Eye, EyeOff } from 'lucide-react'
 import { useActionState, useEffect, useState } from 'react'
 import { toast } from 'sonner'
+import { PasswordInput } from './PasswordInput'
 import { ScanInput } from './ScanInput'
 import { ACTION_DIALOG_CLASS, ActionDialogProps, FormErrors } from './shared'
 import { register } from '@/app/actions/users'
@@ -41,7 +41,6 @@ const AddAccountForm = (props: ActionDialogProps) => {
   const [username, setUsername] = useState('')
   const [bluecardId, setBluecardId] = useState('')
   const [password, setPassword] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
     register,
     {},
@@ -135,30 +134,14 @@ const AddAccountForm = (props: ActionDialogProps) => {
         }
       />
 
-      <div className="grid gap-2">
-        <Label htmlFor="register-password">Password</Label>
-        <div className="flex gap-1">
-          <Input
-            id="register-password"
-            name="password"
-            type={showPassword ? 'text' : 'password'}
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            disabled={pending}
-          />
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            onClick={() => setShowPassword(!showPassword)}
-            aria-label={showPassword ? 'Hide password' : 'Show password'}
-          >
-            {showPassword ?
-              <EyeOff />
-            : <Eye />}
-          </Button>
-        </div>
-      </div>
+      <PasswordInput
+        id="register-password"
+        name="password"
+        label="Password"
+        value={password}
+        onChange={setPassword}
+        disabled={pending}
+      />
 
       <FormErrors state={state} />
 

@@ -1213,6 +1213,63 @@ export const addSmartcardToUser = async (
   }
 }
 
+interface UpdatePasswordResponse {
+  data: {
+    updatePassword: string
+  } | null
+  errors?: { message: string }[]
+}
+
+export const updateUserPassword = async (
+  jwt: string,
+  username: string,
+  password: string,
+): Promise<{
+  data: { updatePassword: string } | null
+  errors?: string[]
+}> => {
+  try {
+    const response = await fetchBackend(
+      { Accept: 'application/json', Authorization: jwt },
+      JSON.stringify(
+        gql.mutation({
+          operation: 'updatePassword',
+          variables: {
+            username: { value: username, required: true },
+            password: { value: password, required: true },
+          },
+          fields: [],
+        }),
+      ),
+    )
+
+    if (response.ok && response.status === 200) {
+      const rsp = (await response.json()) as UpdatePasswordResponse
+
+      if (rsp.errors !== undefined) {
+        return {
+          data: null,
+          errors: rsp.errors.map((error: { message: string }) => error.message),
+        }
+      }
+
+      assert(rsp.data != null)
+
+      return { data: rsp.data }
+    } else {
+      const rsp = (await response.json()) as UpdatePasswordResponse
+
+      return {
+        data: null,
+        errors: rsp.errors?.map((error: { message: string }) => error.message),
+      }
+    }
+  } catch (e) {
+    console.error(e)
+    return { data: null, errors: ['Error while updating password'] }
+  }
+}
+
 const fetchBackend = async (
   headers: Record<string, string>,
   body: string,

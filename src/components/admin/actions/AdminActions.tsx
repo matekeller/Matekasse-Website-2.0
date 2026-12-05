@@ -3,6 +3,7 @@ import {
   CreditCardPlus,
   Euro,
   IdCard,
+  KeyRound,
   Plus,
   ShoppingCart,
   UserPlus,
@@ -15,6 +16,7 @@ import { AddSmartcardDialog } from './AddSmartcardDialog'
 import { ChangeBluecardDialog } from './ChangeBluecardDialog'
 import { PurchaseDialog } from './PurchaseDialog'
 import { TopupDialog } from './TopupDialog'
+import { UpdatePasswordDialog } from './UpdatePasswordDialog'
 import { useOwnUserInfo } from '@/hooks/data'
 import { Button } from '@/components/ui/button'
 import {
@@ -30,6 +32,7 @@ export type AdminAction =
   | 'addAccount'
   | 'addSmartcard'
   | 'changeBluecard'
+  | 'updatePassword'
 
 type OpenAdminAction = (action: AdminAction, username?: string) => void
 
@@ -56,6 +59,7 @@ export const useDialogMenuFocus = () => {
 // Top to bottom, so the most frequent action sits next to the button.
 const FAB_ACTIONS: { action: AdminAction; label: string; icon: LucideIcon }[] =
   [
+    { action: 'updatePassword', label: 'Update password', icon: KeyRound },
     { action: 'changeBluecard', label: 'Change bluecard', icon: IdCard },
     { action: 'addAccount', label: 'Add account', icon: UserPlus },
     { action: 'addSmartcard', label: 'Add smartcard', icon: CreditCardPlus },
@@ -104,6 +108,7 @@ export const AdminActionsProvider = ({
           <AddAccountDialog {...dialogProps('addAccount')} />
           <AddSmartcardDialog {...dialogProps('addSmartcard')} />
           <ChangeBluecardDialog {...dialogProps('changeBluecard')} />
+          <UpdatePasswordDialog {...dialogProps('updatePassword')} />
         </>
       )}
     </AdminActionsContext.Provider>

@@ -88,7 +88,9 @@ const UserCard = (props: UserCardProps) => {
               Add smartcard
             </DropdownMenuItem>
 
-            <DropdownMenuItem>Update password</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => openForUser('updatePassword')}>
+              Update password
+            </DropdownMenuItem>
 
             <DropdownMenuItem
               render={<Link href={`/admin/transactions/${user.username}`} />}

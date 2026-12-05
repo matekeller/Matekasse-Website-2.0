@@ -1,7 +1,7 @@
 'use client'
 import { useActionState, useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { BluecardInput } from './BluecardInput'
+import { ScanInput } from './ScanInput'
 import { ACTION_DIALOG_CLASS, ActionDialogProps, FormErrors } from './shared'
 import { UserPicker } from './UserPicker'
 import { updateBluecardID } from '@/app/actions/users'
@@ -94,10 +94,11 @@ const ChangeBluecardForm = (props: ActionDialogProps) => {
         </div>
       )}
 
-      <BluecardInput
+      <ScanInput
         id="change-bluecard"
         name="newBluecardID"
         label="New bluecard ID"
+        scanLabel="Scan bluecard with camera"
         value={newBluecardId}
         onChange={setNewBluecardId}
         disabled={pending}

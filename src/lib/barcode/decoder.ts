@@ -5,7 +5,10 @@ export interface ScanResult {
   format: string
 }
 
-export type Decoder = (imageData: ImageData) => Promise<ScanResult | null>
+export type Decoder = (
+  imageData: ImageData,
+  qrCodeOnly: boolean,
+) => Promise<ScanResult | null>
 
 // Plain text matches what handheld USB scanners send for the same code.
 const READER_OPTIONS: ReaderOptions = {
@@ -15,6 +18,11 @@ const READER_OPTIONS: ReaderOptions = {
   tryInvert: true,
   textMode: 'Plain',
   maxNumberOfSymbols: 1,
+}
+
+const QR_CODE_READER_OPTIONS: ReaderOptions = {
+  ...READER_OPTIONS,
+  formats: ['QRCode'],
 }
 
 const MATRIX_FORMATS = new Set(['QRCode', 'DataMatrix', 'PDF417', 'Aztec'])
@@ -63,8 +71,13 @@ const createZxingDecoder = async (): Promise<Decoder> => {
     fireImmediately: true,
   })
 
-  return async (imageData) => {
-    const result = (await zxing.readBarcodes(imageData, READER_OPTIONS)).at(0)
+  return async (imageData, qrCodeOnly) => {
+    const result = (
+      await zxing.readBarcodes(
+        imageData,
+        qrCodeOnly ? QR_CODE_READER_OPTIONS : READER_OPTIONS,
+      )
+    ).at(0)
 
     if (result === undefined || !result.isValid || result.text === '') {
       return null
@@ -86,8 +99,10 @@ const createNativeDecoder = async (): Promise<Decoder | null> => {
 
   const detector = new NativeDetector({ formats })
 
-  return async (imageData) => {
-    const code = (await detector.detect(imageData)).at(0)
+  return async (imageData, qrCodeOnly) => {
+    const code = (await detector.detect(imageData)).find(
+      (candidate) => !qrCodeOnly || candidate.format === 'qr_code',
+    )
     if (code === undefined || code.rawValue === '') return null
 
     return {

@@ -1156,6 +1156,63 @@ export const registerUser = async (
   }
 }
 
+interface AddSmartcardToUserResponse {
+  data: {
+    addSmartcardToUser: string
+  } | null
+  errors?: { message: string }[]
+}
+
+export const addSmartcardToUser = async (
+  jwt: string,
+  username: string,
+  smartcardId: string,
+): Promise<{
+  data: { addSmartcardToUser: string } | null
+  errors?: string[]
+}> => {
+  try {
+    const response = await fetchBackend(
+      { Accept: 'application/json', Authorization: jwt },
+      JSON.stringify(
+        gql.mutation({
+          operation: 'addSmartcardToUser',
+          variables: {
+            username: { value: username, required: true },
+            smartcardId: { value: smartcardId, required: true },
+          },
+          fields: [],
+        }),
+      ),
+    )
+
+    if (response.ok && response.status === 200) {
+      const rsp = (await response.json()) as AddSmartcardToUserResponse
+
+      if (rsp.errors !== undefined) {
+        return {
+          data: null,
+          errors: rsp.errors.map((error: { message: string }) => error.message),
+        }
+      }
+
+      assert(rsp.data != null)
+
+      return { data: rsp.data }
+    } else {
+      const rsp = (await response.json()) as AddSmartcardToUserResponse
+
+      return {
+        data: null,
+        errors: rsp.errors?.map((error: { message: string }) => error.message),
+      }
+    }
+  } catch (e) {
+    console.error(e)
+    return { data: null, errors: ['Error while adding smartcard'] }
+  }
+}
+
 const fetchBackend = async (
   headers: Record<string, string>,
   body: string,

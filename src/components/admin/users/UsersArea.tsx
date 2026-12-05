@@ -84,6 +84,10 @@ const UserCard = (props: UserCardProps) => {
               Change bluecard
             </DropdownMenuItem>
 
+            <DropdownMenuItem onClick={() => openForUser('addSmartcard')}>
+              Add smartcard
+            </DropdownMenuItem>
+
             <DropdownMenuItem>Update password</DropdownMenuItem>
 
             <DropdownMenuItem

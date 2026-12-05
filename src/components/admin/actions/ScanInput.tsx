@@ -1,28 +1,41 @@
 'use client'
-import { ScanBarcode } from 'lucide-react'
+import { ScanBarcode, ScanQrCode } from 'lucide-react'
 import { useState } from 'react'
 import { BarcodeScanner } from '@/components/scanner/BarcodeScanner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
-interface BluecardInputProps {
+interface ScanInputProps {
   id: string
   name: string
-  label?: string
+  label: string
+  // Accessible name of the scan button.
+  scanLabel: string
   value: string
   onChange: (value: string) => void
+  qrCodeOnly?: boolean
   warning?: string
   disabled?: boolean
 }
 
-export const BluecardInput = (props: BluecardInputProps) => {
-  const { id, name, label, value, onChange, warning, disabled } = props
+export const ScanInput = (props: ScanInputProps) => {
+  const {
+    id,
+    name,
+    label,
+    scanLabel,
+    value,
+    onChange,
+    qrCodeOnly,
+    warning,
+    disabled,
+  } = props
   const [scanning, setScanning] = useState(false)
 
   return (
     <div className="grid gap-2">
-      <Label htmlFor={id}>{label ?? 'Bluecard ID'}</Label>
+      <Label htmlFor={id}>{label}</Label>
       <div className="flex gap-1">
         <Input
           id={id}
@@ -44,13 +57,16 @@ export const BluecardInput = (props: BluecardInputProps) => {
           onClick={() => setScanning(!scanning)}
           disabled={disabled}
           aria-pressed={scanning}
-          aria-label="Scan bluecard with camera"
+          aria-label={scanLabel}
         >
-          <ScanBarcode />
+          {qrCodeOnly ?
+            <ScanQrCode />
+          : <ScanBarcode />}
         </Button>
       </div>
       {scanning && (
         <BarcodeScanner
+          qrCodeOnly={qrCodeOnly}
           onScan={(code) => {
             onChange(code)
             setScanning(false)

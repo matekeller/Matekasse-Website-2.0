@@ -124,6 +124,21 @@ export const RegisterFormSchema = z.object({
   session: z.string().trim(),
 })
 
+// As the kiosk reads them from cards, e.g. ubi_27b90d3c010db9.
+const SMARTCARD_ID = /^[a-z0-9]+_[0-9a-f]+$/
+
+export const AddSmartcardFormSchema = z.object({
+  username: z.string().trim().min(1, 'Select a user'),
+  smartcardId: z
+    .string()
+    .trim()
+    .regex(
+      SMARTCARD_ID,
+      'Not a smartcard ID, scan the QR code the kiosk shows',
+    ),
+  session: z.string().trim(),
+})
+
 export interface ActionState {
   success?: boolean
   message?: string

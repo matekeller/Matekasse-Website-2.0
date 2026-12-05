@@ -28,8 +28,10 @@ import { enhanceLinearCode } from '@/lib/barcode/enhance'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 
-// Frame drawn on screen, as fractions of the preview.
+// Frame drawn on screen, as fractions of the 4:3 preview.
 const VIEWFINDER = { x: 0.075, y: 0.275, width: 0.85, height: 0.45 }
+// Square, as 0.525 of the width is as long as 0.7 of the height.
+const QR_CODE_VIEWFINDER = { x: 0.2375, y: 0.15, width: 0.525, height: 0.7 }
 // Decode slightly more than the frame to tolerate imprecise aiming.
 const DECODE_MARGIN = 0.05
 const SCAN_INTERVAL_MS = 100
@@ -45,6 +47,7 @@ const DECODE_PASSES: {
   { maxWidth: 1440, enhance: 'sharpen' },
   { maxWidth: 860, enhance: null },
 ]
+const QR_CODE_PASSES = DECODE_PASSES.filter((pass) => pass.enhance === null)
 const CONFIRM_WINDOW_MS = 1500
 const PREFERRED_ZOOM = 2
 const CAMERA_STORAGE_KEY = 'matekasse.scanner.camera'
@@ -65,10 +68,13 @@ type Status = 'starting' | 'scanning' | 'done' | 'error'
 
 interface BarcodeScannerProps {
   onScan: (value: string) => void
+  // Ignores barcodes, e.g. ones next to the QR code.
+  qrCodeOnly?: boolean
 }
 
 export const BarcodeScanner = (props: BarcodeScannerProps) => {
-  const { onScan } = props
+  const { onScan, qrCodeOnly = false } = props
+  const viewfinder = qrCodeOnly ? QR_CODE_VIEWFINDER : VIEWFINDER
   const videoRef = useRef<HTMLVideoElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const trackRef = useRef<MediaStreamTrack | null>(null)
@@ -191,6 +197,7 @@ export const BarcodeScanner = (props: BarcodeScannerProps) => {
     let stopped = false
     let timer: number | undefined
     let candidate: { text: string; at: number } | null = null
+    const passes = qrCodeOnly ? QR_CODE_PASSES : DECODE_PASSES
     let frameIndex = 0
     let failures = 0
     const canvas = document.createElement('canvas')
@@ -218,8 +225,8 @@ export const BarcodeScanner = (props: BarcodeScannerProps) => {
         video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
         video.videoWidth > 0
       ) {
-        const region = getDecodeRegion(video, container)
-        const pass = DECODE_PASSES[frameIndex % DECODE_PASSES.length]
+        const region = getDecodeRegion(video, container, viewfinder)
+        const pass = passes[frameIndex % passes.length]
         frameIndex++
         const scale = Math.min(1, pass.maxWidth / region.width)
         canvas.width = Math.max(1, Math.round(region.width * scale))
@@ -247,7 +254,7 @@ export const BarcodeScanner = (props: BarcodeScannerProps) => {
             enhanceLinearCode(imageData, pass.enhance === 'sharpen')
           }
 
-          const result = await decode(imageData)
+          const result = await decode(imageData, qrCodeOnly)
           if (stopped) return
           failures = 0
 
@@ -302,7 +309,7 @@ export const BarcodeScanner = (props: BarcodeScannerProps) => {
       stopped = true
       window.clearTimeout(timer)
     }
-  }, [status])
+  }, [status, qrCodeOnly])
 
   const toggleTorch = async () => {
     const track = trackRef.current
@@ -365,10 +372,10 @@ export const BarcodeScanner = (props: BarcodeScannerProps) => {
               status === 'done' ? 'border-green-400' : 'border-white/90',
             )}
             style={{
-              left: `${VIEWFINDER.x * 100}%`,
-              top: `${VIEWFINDER.y * 100}%`,
-              width: `${VIEWFINDER.width * 100}%`,
-              height: `${VIEWFINDER.height * 100}%`,
+              left: `${viewfinder.x * 100}%`,
+              top: `${viewfinder.y * 100}%`,
+              width: `${viewfinder.width * 100}%`,
+              height: `${viewfinder.height * 100}%`,
             }}
           >
             {status === 'scanning' && (
@@ -440,8 +447,8 @@ export const BarcodeScanner = (props: BarcodeScannerProps) => {
 
       {status !== 'error' && (
         <p className="text-xs text-muted-foreground">
-          Hold the barcode inside the frame. If it stays blurry, move the camera
-          a little further away.
+          Hold the {qrCodeOnly ? 'QR code' : 'barcode'} inside the frame. If it
+          stays blurry, move the camera a little further away.
         </p>
       )}
     </div>
@@ -473,7 +480,11 @@ const ScannerControl = (props: ScannerControlProps) => {
 }
 
 // Maps the on-screen frame to video pixels, accounting for object-fit: cover.
-const getDecodeRegion = (video: HTMLVideoElement, container: HTMLElement) => {
+const getDecodeRegion = (
+  video: HTMLVideoElement,
+  container: HTMLElement,
+  viewfinder: typeof VIEWFINDER,
+) => {
   const videoWidth = video.videoWidth
   const videoHeight = video.videoHeight
   const scale = Math.max(
@@ -485,10 +496,10 @@ const getDecodeRegion = (video: HTMLVideoElement, container: HTMLElement) => {
   const offsetX = (videoWidth - visibleWidth) / 2
   const offsetY = (videoHeight - visibleHeight) / 2
 
-  const left = Math.max(0, VIEWFINDER.x - DECODE_MARGIN)
-  const top = Math.max(0, VIEWFINDER.y - DECODE_MARGIN)
-  const right = Math.min(1, VIEWFINDER.x + VIEWFINDER.width + DECODE_MARGIN)
-  const bottom = Math.min(1, VIEWFINDER.y + VIEWFINDER.height + DECODE_MARGIN)
+  const left = Math.max(0, viewfinder.x - DECODE_MARGIN)
+  const top = Math.max(0, viewfinder.y - DECODE_MARGIN)
+  const right = Math.min(1, viewfinder.x + viewfinder.width + DECODE_MARGIN)
+  const bottom = Math.min(1, viewfinder.y + viewfinder.height + DECODE_MARGIN)
 
   return {
     x: Math.round(offsetX + left * visibleWidth),

@@ -1,10 +1,12 @@
 import { z } from 'zod'
 import {
   ActionState,
+  AddSmartcardFormSchema,
   RegisterFormSchema,
   UpdateBluecardIDFormSchema,
 } from '../lib/definitions'
 import {
+  addSmartcardToUser,
   registerUser,
   updateBluecardID as updateMatekasseBluecardID,
 } from '../db/db'
@@ -75,6 +77,39 @@ export const register = async (
       message:
         'An error occurred while creating the account: ' +
         (registerResponse.errors?.join(', ') ?? 'unknown error'),
+    }
+  }
+
+  return { success: true }
+}
+
+export const addSmartcard = async (
+  state: ActionState,
+  formData: FormData,
+): Promise<ActionState> => {
+  const validatedFields = AddSmartcardFormSchema.safeParse({
+    username: formData.get('username'),
+    smartcardId: formData.get('smartcardId'),
+    session: formData.get('session'),
+  })
+
+  if (!validatedFields.success) {
+    return { errors: z.flattenError(validatedFields.error).fieldErrors }
+  }
+
+  const { username, smartcardId, session } = validatedFields.data
+
+  const addSmartcardResponse = await addSmartcardToUser(
+    session,
+    username,
+    smartcardId,
+  )
+
+  if (addSmartcardResponse.data == null) {
+    return {
+      message:
+        'An error occurred while adding the smartcard: ' +
+        (addSmartcardResponse.errors?.join(', ') ?? 'unknown error'),
     }
   }
 

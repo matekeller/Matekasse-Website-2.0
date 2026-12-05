@@ -1,9 +1,17 @@
 'use client'
-import { Euro, IdCard, Plus, ShoppingCart, UserPlus } from 'lucide-react'
+import {
+  CreditCardPlus,
+  Euro,
+  IdCard,
+  Plus,
+  ShoppingCart,
+  UserPlus,
+} from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useParams } from 'next/navigation'
 import { createContext, useCallback, useContext, useRef, useState } from 'react'
 import { AddAccountDialog } from './AddAccountDialog'
+import { AddSmartcardDialog } from './AddSmartcardDialog'
 import { ChangeBluecardDialog } from './ChangeBluecardDialog'
 import { PurchaseDialog } from './PurchaseDialog'
 import { TopupDialog } from './TopupDialog'
@@ -16,7 +24,12 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 
-export type AdminAction = 'topup' | 'purchase' | 'addAccount' | 'changeBluecard'
+export type AdminAction =
+  | 'topup'
+  | 'purchase'
+  | 'addAccount'
+  | 'addSmartcard'
+  | 'changeBluecard'
 
 type OpenAdminAction = (action: AdminAction, username?: string) => void
 
@@ -45,6 +58,7 @@ const FAB_ACTIONS: { action: AdminAction; label: string; icon: LucideIcon }[] =
   [
     { action: 'changeBluecard', label: 'Change bluecard', icon: IdCard },
     { action: 'addAccount', label: 'Add account', icon: UserPlus },
+    { action: 'addSmartcard', label: 'Add smartcard', icon: CreditCardPlus },
     { action: 'purchase', label: 'Offering purchase', icon: ShoppingCart },
     { action: 'topup', label: 'Top up', icon: Euro },
   ]
@@ -88,6 +102,7 @@ export const AdminActionsProvider = ({
           <TopupDialog {...dialogProps('topup')} />
           <PurchaseDialog {...dialogProps('purchase')} />
           <AddAccountDialog {...dialogProps('addAccount')} />
+          <AddSmartcardDialog {...dialogProps('addSmartcard')} />
           <ChangeBluecardDialog {...dialogProps('changeBluecard')} />
         </>
       )}

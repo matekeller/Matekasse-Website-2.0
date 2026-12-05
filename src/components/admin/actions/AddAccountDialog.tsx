@@ -2,7 +2,7 @@
 import { Eye, EyeOff } from 'lucide-react'
 import { useActionState, useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { BluecardInput } from './BluecardInput'
+import { ScanInput } from './ScanInput'
 import { ACTION_DIALOG_CLASS, ActionDialogProps, FormErrors } from './shared'
 import { register } from '@/app/actions/users'
 import { ActionState } from '@/app/lib/definitions'
@@ -120,9 +120,11 @@ const AddAccountForm = (props: ActionDialogProps) => {
         )}
       </div>
 
-      <BluecardInput
+      <ScanInput
         id="register-bluecard"
         name="bluecardId"
+        label="Bluecard ID"
+        scanLabel="Scan bluecard with camera"
         value={bluecardId}
         onChange={setBluecardId}
         disabled={pending}

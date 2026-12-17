@@ -4,6 +4,11 @@ import { AppShell } from '@/components/AppShell'
 
 export const metadata: Metadata = {
   title: 'MateMate',
+  description: 'Schmackofatz',
+  openGraph: {
+    title: 'MateMate',
+    description: 'Schmackofatz',
+  },
 }
 
 export default function RootLayout({

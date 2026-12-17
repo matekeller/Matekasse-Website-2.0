@@ -1,5 +1,8 @@
+'use client'
+
 import Image from 'next/image'
 import { CupSoda } from 'lucide-react'
+import { useState } from 'react'
 import { cn } from '@/lib/utils'
 
 interface OfferingImageProps {
@@ -9,11 +12,11 @@ interface OfferingImageProps {
   className?: string
 }
 
-// Offerings may lack an image, which next/image cannot render.
 export const OfferingImage = (props: OfferingImageProps) => {
   const { src, size, alt, className } = props
+  const [failedSrc, setFailedSrc] = useState<string>()
 
-  if (!src) {
+  if (!src || src === failedSrc) {
     return (
       <CupSoda
         className={cn('text-muted-foreground', className)}
@@ -30,6 +33,7 @@ export const OfferingImage = (props: OfferingImageProps) => {
       className={className}
       src={{ src, height: size, width: size }}
       alt={alt}
+      onError={() => setFailedSrc(src)}
     />
   )
 }

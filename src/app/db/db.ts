@@ -717,6 +717,104 @@ export const fetchSales = async (
   }
 }
 
+export type StatsScope = 'all' | 'own'
+
+export interface DBStatsTransaction {
+  id: number
+  offeringId: string
+  pricePaidCents: number
+  timestamp: string
+  deleted: boolean
+}
+
+export interface DBStatsTransactionsPage {
+  edges: { node: DBStatsTransaction }[]
+  pageInfo: { endCursor: number; hasNextPage: boolean }
+}
+
+interface StatsTransactionsResponse {
+  data: {
+    transactionsPaginated?: DBStatsTransactionsPage
+    me?: { transactionsPaginated: DBStatsTransactionsPage } | null
+  } | null
+  errors?: { message: string }[]
+}
+
+export const fetchStatsTransactions = async (
+  jwt: string,
+  scope: StatsScope,
+  cursor: number,
+  first: number,
+): Promise<{
+  data: DBStatsTransactionsPage | null
+  errors?: string[]
+}> => {
+  const page = {
+    operation: 'transactionsPaginated',
+    variables: {
+      after: { value: cursor, required: true, type: 'Int' },
+      first: { value: first, type: 'Int' },
+    },
+    fields: [
+      {
+        operation: 'edges',
+        fields: [
+          {
+            operation: 'node',
+            fields: [
+              'id',
+              'offeringId',
+              'pricePaidCents',
+              'timestamp',
+              'deleted',
+            ],
+            variables: {},
+          },
+        ],
+        variables: {},
+      },
+      {
+        operation: 'pageInfo',
+        fields: ['endCursor', 'hasNextPage'],
+        variables: {},
+      },
+    ],
+  }
+
+  try {
+    const response = await fetchBackend(
+      { Accept: 'application/json', Authorization: jwt },
+      JSON.stringify(
+        scope === 'all' ?
+          gql.query(page)
+        : gql.query({ operation: 'me', fields: [page] }),
+      ),
+    )
+    const rsp = (await response.json()) as StatsTransactionsResponse
+
+    if (rsp.errors !== undefined) {
+      return {
+        data: null,
+        errors: rsp.errors.map((error: { message: string }) => error.message),
+      }
+    }
+
+    const data =
+      scope === 'all' ?
+        rsp.data?.transactionsPaginated
+      : rsp.data?.me?.transactionsPaginated
+
+    if (!response.ok || data === undefined) {
+      return { data: null, errors: ['Error while fetching transactions'] }
+    }
+
+    return { data }
+  } catch (e) {
+    console.error(e)
+    return { data: null, errors: ['Error while fetching transactions'] }
+  }
+}
+
 interface UpdateBluecardIDResponse {
   data: {
     updateBluecardId: 'updated'

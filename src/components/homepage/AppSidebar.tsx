@@ -2,6 +2,7 @@
 
 import {
   Boxes,
+  ChartNoAxesCombined,
   ChevronUp,
   CupSoda,
   Euro,
@@ -167,12 +168,11 @@ const StandardUserSideBarContent = ({ onClick }: SideBarContentProps) => {
         <SidebarGroupContent>
           <SidebarMenu>
             <SidebarLink href="/" icon={ReceiptText} label="Transactions" />
-            {/* <SidebarMenuItem>
-          <SidebarMenuButton render={<Link href="/stats" />}>
-              <LucideChartNoAxesCombined />
-            <span>Statistics</span>
-          </SidebarMenuButton>
-        </SidebarMenuItem> */}
+            <SidebarLink
+              href="/stats"
+              icon={ChartNoAxesCombined}
+              label="Statistics"
+            />
             <SidebarLink href="/offerings" icon={CupSoda} label="Offerings" />
             <Separator />
             <SidebarMenuItem>
@@ -207,6 +207,11 @@ const AdminUserSideBarContent = ({ onClick }: SideBarContentProps) => {
                   icon={ReceiptText}
                   label="All Transactions"
                 />
+                <SidebarLink
+                  href="/admin/stats"
+                  icon={ChartNoAxesCombined}
+                  label="Statistics"
+                />
                 <SidebarLink href="/admin/users" icon={Users} label="Users" />
                 <SidebarLink
                   href="/admin/inventory"
@@ -229,12 +234,11 @@ const AdminUserSideBarContent = ({ onClick }: SideBarContentProps) => {
             <SidebarGroupContent>
               <SidebarMenu>
                 <SidebarLink href="/" icon={ReceiptText} label="Transactions" />
-                {/* <SidebarMenuItem>
-          <SidebarMenuButton render={<Link href="/stats" />}>
-              <LucideChartNoAxesCombined />
-            <span>Statistics</span>
-          </SidebarMenuButton>
-        </SidebarMenuItem> */}
+                <SidebarLink
+                  href="/stats"
+                  icon={ChartNoAxesCombined}
+                  label="Statistics"
+                />
                 <SidebarLink
                   href="/offerings"
                   icon={CupSoda}

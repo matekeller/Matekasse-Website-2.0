@@ -3,12 +3,14 @@ export interface CameraCapabilities {
   torch?: boolean
   zoom?: { min: number; max: number; step?: number }
   focusMode?: string[]
+  exposureCompensation?: { min: number; max: number; step?: number }
 }
 
 export type CameraSettings = MediaTrackConstraintSet & {
   torch?: boolean
   zoom?: number
   focusMode?: string
+  exposureCompensation?: number
 }
 
 // Barcodes need detail, so ask for the highest common resolution.

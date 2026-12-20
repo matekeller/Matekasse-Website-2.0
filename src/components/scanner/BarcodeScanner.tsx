@@ -24,7 +24,7 @@ import {
   loadDecoder,
   needsConfirmation,
 } from '@/lib/barcode/decoder'
-import { enhanceLinearCode } from '@/lib/barcode/enhance'
+import { Enhancement, enhanceImage } from '@/lib/barcode/enhance'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 
@@ -38,18 +38,23 @@ const SCAN_INTERVAL_MS = 100
 // Frames cycle through these passes, as each one reads different cases:
 // noisy small codes need smoothing, blurry ones sharpening, large ones less
 // detail. The plain passes also cover rotated and 2D codes.
-const DECODE_PASSES: {
-  maxWidth: number
-  enhance: 'smooth' | 'sharpen' | null
-}[] = [
+const DECODE_PASSES: { maxWidth: number; enhance: Enhancement | null }[] = [
   { maxWidth: 1440, enhance: null },
   { maxWidth: 1440, enhance: 'smooth' },
   { maxWidth: 1440, enhance: 'sharpen' },
   { maxWidth: 860, enhance: null },
 ]
-const QR_CODE_PASSES = DECODE_PASSES.filter((pass) => pass.enhance === null)
+// QR codes on screens suffer from glare and overexposure instead.
+const QR_CODE_PASSES: typeof DECODE_PASSES = [
+  { maxWidth: 1440, enhance: null },
+  { maxWidth: 1440, enhance: 'contrast' },
+  { maxWidth: 1440, enhance: 'darken' },
+]
 const CONFIRM_WINDOW_MS = 1500
 const PREFERRED_ZOOM = 2
+// Screens are much brighter than their surroundings, so cameras overexpose
+// them, which washes out the code.
+const QR_CODE_EXPOSURE_COMPENSATION = -1
 const CAMERA_STORAGE_KEY = 'matekasse.scanner.camera'
 // A single bad frame should not stop scanning.
 const MAX_FRAME_FAILURES = 5
@@ -141,6 +146,16 @@ export const BarcodeScanner = (props: BarcodeScannerProps) => {
           await applyCameraSettings(track, { focusMode: 'continuous' })
         }
 
+        const exposure = trackCapabilities.exposureCompensation
+        if (qrCodeOnly && exposure !== undefined) {
+          await applyCameraSettings(track, {
+            exposureCompensation: Math.min(
+              Math.max(QR_CODE_EXPOSURE_COMPENSATION, exposure.min),
+              exposure.max,
+            ),
+          })
+        }
+
         let appliedZoom: number | null = null
         if (trackCapabilities.zoom) {
           const { min, max } = trackCapabilities.zoom
@@ -174,7 +189,7 @@ export const BarcodeScanner = (props: BarcodeScannerProps) => {
       stopStream(stream)
       trackRef.current = null
     }
-  }, [deviceId, restartKey])
+  }, [deviceId, restartKey, qrCodeOnly])
 
   // Mobile browsers suspend the camera in the background.
   useEffect(() => {
@@ -250,9 +265,7 @@ export const BarcodeScanner = (props: BarcodeScannerProps) => {
             canvas.width,
             canvas.height,
           )
-          if (pass.enhance !== null) {
-            enhanceLinearCode(imageData, pass.enhance === 'sharpen')
-          }
+          if (pass.enhance !== null) enhanceImage(imageData, pass.enhance)
 
           const result = await decode(imageData, qrCodeOnly)
           if (stopped) return
@@ -447,8 +460,10 @@ export const BarcodeScanner = (props: BarcodeScannerProps) => {
 
       {status !== 'error' && (
         <p className="text-xs text-muted-foreground">
-          Hold the {qrCodeOnly ? 'QR code' : 'barcode'} inside the frame. If it
-          stays blurry, move the camera a little further away.
+          {qrCodeOnly ?
+            'Hold the QR code inside the frame and tilt the camera until no reflection covers it.'
+          : 'Hold the barcode inside the frame.'}{' '}
+          If it stays blurry, move the camera a little further away.
         </p>
       )}
     </div>

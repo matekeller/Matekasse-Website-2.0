@@ -20,9 +20,12 @@ const READER_OPTIONS: ReaderOptions = {
   maxNumberOfSymbols: 1,
 }
 
+// Finer downscaling and denoising help with blurry photos of screens.
 const QR_CODE_READER_OPTIONS: ReaderOptions = {
   ...READER_OPTIONS,
   formats: ['QRCode'],
+  downscaleFactor: 2,
+  tryDenoise: true,
 }
 
 const MATRIX_FORMATS = new Set(['QRCode', 'DataMatrix', 'PDF417', 'Aztec'])
@@ -88,13 +91,19 @@ const createZxingDecoder = async (): Promise<Decoder> => {
 }
 
 // Chromium on Android ships a detector that works without WebAssembly.
-const createNativeDecoder = async (): Promise<Decoder | null> => {
+const createNativeDecoder = async (
+  only?: string[],
+): Promise<Decoder | null> => {
   const NativeDetector = (
     globalThis as { BarcodeDetector?: NativeBarcodeDetectorClass }
   ).BarcodeDetector
   if (NativeDetector === undefined) return null
 
-  const formats = await NativeDetector.getSupportedFormats()
+  const supported = await NativeDetector.getSupportedFormats()
+  const formats =
+    only === undefined ? supported : (
+      supported.filter((format) => only.includes(format))
+    )
   if (formats.length === 0) return null
 
   const detector = new NativeDetector({ formats })
@@ -112,10 +121,26 @@ const createNativeDecoder = async (): Promise<Decoder | null> => {
   }
 }
 
+// Where the browser has its own QR code detector, it gives every frame a
+// second, independent chance.
+const addNativeQrCodeDecoder = async (
+  zxingDecoder: Decoder,
+): Promise<Decoder> => {
+  const nativeDecoder = await createNativeDecoder(['qr_code']).catch(() => null)
+  if (nativeDecoder === null) return zxingDecoder
+
+  return async (imageData, qrCodeOnly) => {
+    const result =
+      qrCodeOnly ? await nativeDecoder(imageData, true).catch(() => null) : null
+    return result ?? zxingDecoder(imageData, qrCodeOnly)
+  }
+}
+
 let decoderPromise: Promise<Decoder> | null = null
 
 export const loadDecoder = () => {
   decoderPromise ??= createZxingDecoder()
+    .then(addNativeQrCodeDecoder)
     .catch(async (zxingError: unknown) => {
       const nativeDecoder = await createNativeDecoder().catch(() => null)
       if (nativeDecoder !== null) return nativeDecoder

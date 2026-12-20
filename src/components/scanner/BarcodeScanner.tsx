@@ -1,5 +1,6 @@
 'use client'
 import {
+  Camera,
   Flashlight,
   FlashlightOff,
   RefreshCw,
@@ -55,6 +56,12 @@ const PREFERRED_ZOOM = 2
 // Screens are much brighter than their surroundings, so cameras overexpose
 // them, which washes out the code.
 const QR_CODE_EXPOSURE_COMPENSATION = -1
+// Some phones, like the Fairphone 5, stop autofocusing for browsers after the
+// first try, so focus is triggered again until a code is found.
+const REFOCUS_INTERVAL_MS = 3000
+const REFOCUS_HOLD_MS = 1000
+// Photos from the camera app are sharp, and this is still plenty of detail.
+const PHOTO_MAX_SIZE = 1600
 const CAMERA_STORAGE_KEY = 'matekasse.scanner.camera'
 // A single bad frame should not stop scanning.
 const MAX_FRAME_FAILURES = 5
@@ -83,7 +90,9 @@ export const BarcodeScanner = (props: BarcodeScannerProps) => {
   const videoRef = useRef<HTMLVideoElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const trackRef = useRef<MediaStreamTrack | null>(null)
+  const photoInputRef = useRef<HTMLInputElement>(null)
   const onScanRef = useRef(onScan)
+  const doneRef = useRef(false)
 
   const [status, setStatus] = useState<Status>('starting')
   const [error, setError] = useState<string | null>(null)
@@ -98,18 +107,31 @@ export const BarcodeScanner = (props: BarcodeScannerProps) => {
   const [torchOn, setTorchOn] = useState(false)
   const [zoom, setZoom] = useState<number | null>(null)
   const [restartKey, setRestartKey] = useState(0)
+  const [photoMessage, setPhotoMessage] = useState<string | null>(null)
+  const [readingPhoto, setReadingPhoto] = useState(false)
+  const codeName = qrCodeOnly ? 'QR code' : 'barcode'
 
   useEffect(() => {
     onScanRef.current = onScan
   }, [onScan])
 
+  const deliver = (text: string) => {
+    doneRef.current = true
+    if ('vibrate' in navigator) navigator.vibrate(80)
+    setStatus('done')
+    onScanRef.current(text)
+  }
+
   useEffect(() => {
     let cancelled = false
-    // A function, so TypeScript re-checks the flag after each await.
-    const isCancelled = () => cancelled
+    // A function, so TypeScript re-checks the flags after each await. A
+    // photo can deliver the code while the camera starts.
+    const isCancelled = () => cancelled || doneRef.current
     let stream: MediaStream | null = null
+    let refocusTimer: number | undefined
 
     const start = async () => {
+      if (isCancelled()) return
       setStatus('starting')
       setError(null)
       setErrorDetail(null)
@@ -142,8 +164,22 @@ export const BarcodeScanner = (props: BarcodeScannerProps) => {
         trackRef.current = track
         const trackCapabilities = getCapabilities(track)
 
-        if (trackCapabilities.focusMode?.includes('continuous')) {
+        const focusModes = trackCapabilities.focusMode ?? []
+        if (focusModes.includes('continuous')) {
           await applyCameraSettings(track, { focusMode: 'continuous' })
+        }
+        if (
+          focusModes.includes('continuous') &&
+          focusModes.includes('single-shot')
+        ) {
+          refocusTimer = window.setInterval(() => {
+            void applyCameraSettings(track, { focusMode: 'single-shot' }).then(
+              () =>
+                window.setTimeout(() => {
+                  void applyCameraSettings(track, { focusMode: 'continuous' })
+                }, REFOCUS_HOLD_MS),
+            )
+          }, REFOCUS_INTERVAL_MS)
         }
 
         const exposure = trackCapabilities.exposureCompensation
@@ -186,6 +222,7 @@ export const BarcodeScanner = (props: BarcodeScannerProps) => {
 
     return () => {
       cancelled = true
+      window.clearInterval(refocusTimer)
       stopStream(stream)
       trackRef.current = null
     }
@@ -280,9 +317,7 @@ export const BarcodeScanner = (props: BarcodeScannerProps) => {
 
             if (confirmed) {
               stopped = true
-              if ('vibrate' in navigator) navigator.vibrate(80)
-              setStatus('done')
-              onScanRef.current(result.text)
+              deliver(result.text)
               return
             }
 
@@ -323,6 +358,31 @@ export const BarcodeScanner = (props: BarcodeScannerProps) => {
       window.clearTimeout(timer)
     }
   }, [status, qrCodeOnly])
+
+  const readPhoto = async (photo: File) => {
+    setReadingPhoto(true)
+    setPhotoMessage(null)
+    try {
+      const decode = await loadDecoder()
+      const bitmap = await createImageBitmap(photo)
+      const text = await decodePhoto(decode, bitmap, qrCodeOnly)
+      bitmap.close()
+      if (text === null) {
+        setPhotoMessage(
+          `No ${codeName} found in the photo. Take it again with the code in the middle and no reflection on it.`,
+        )
+      } else {
+        deliver(text)
+      }
+    } catch (photoError) {
+      console.error('Reading the photo failed', photoError)
+      setPhotoMessage(
+        `The photo could not be read. ${describeError(photoError)}`,
+      )
+    } finally {
+      setReadingPhoto(false)
+    }
+  }
 
   const toggleTorch = async () => {
     const track = trackRef.current
@@ -458,12 +518,47 @@ export const BarcodeScanner = (props: BarcodeScannerProps) => {
         )}
       </div>
 
-      {status !== 'error' && (
-        <p className="text-xs text-muted-foreground">
-          {qrCodeOnly ?
-            'Hold the QR code inside the frame and tilt the camera until no reflection covers it.'
-          : 'Hold the barcode inside the frame.'}{' '}
-          If it stays blurry, move the camera a little further away.
+      <div className="flex items-start justify-between gap-2">
+        {status !== 'error' && (
+          <p className="text-xs text-muted-foreground">
+            {qrCodeOnly ?
+              'Hold the QR code inside the frame and tilt the camera until no reflection covers it.'
+            : 'Hold the barcode inside the frame.'}{' '}
+            If it stays blurry, move the camera a little further away or take a
+            photo.
+          </p>
+        )}
+        {status !== 'done' && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="ml-auto shrink-0"
+            disabled={readingPhoto}
+            onClick={() => photoInputRef.current?.click()}
+          >
+            <Camera />
+            {readingPhoto ? 'Reading…' : 'Take photo'}
+          </Button>
+        )}
+        {/* Opens the camera app, which focuses where browsers cannot. */}
+        <input
+          ref={photoInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="hidden"
+          aria-label={`Photo of the ${codeName}`}
+          onChange={(event) => {
+            const photo = event.target.files?.[0]
+            event.target.value = ''
+            if (photo !== undefined) void readPhoto(photo)
+          }}
+        />
+      </div>
+      {photoMessage !== null && (
+        <p role="status" className="text-xs text-red-400">
+          {photoMessage}
         </p>
       )}
     </div>
@@ -492,6 +587,41 @@ const ScannerControl = (props: ScannerControlProps) => {
       {children}
     </Button>
   )
+}
+
+// Reads a still photo with the same passes as the preview frames.
+const decodePhoto = async (
+  decode: Decoder,
+  photo: ImageBitmap,
+  qrCodeOnly: boolean,
+) => {
+  const canvas = document.createElement('canvas')
+  const context = canvas.getContext('2d', { willReadFrequently: true })
+  if (context === null) return null
+
+  let candidate: string | null = null
+  for (const pass of qrCodeOnly ? QR_CODE_PASSES : DECODE_PASSES) {
+    const scale = Math.min(
+      1,
+      PHOTO_MAX_SIZE / Math.max(photo.width, photo.height),
+      pass.maxWidth / photo.width,
+    )
+    canvas.width = Math.max(1, Math.round(photo.width * scale))
+    canvas.height = Math.max(1, Math.round(photo.height * scale))
+    context.imageSmoothingQuality = 'high'
+    context.drawImage(photo, 0, 0, canvas.width, canvas.height)
+    const imageData = context.getImageData(0, 0, canvas.width, canvas.height)
+    if (pass.enhance !== null) enhanceImage(imageData, pass.enhance)
+
+    const result = await decode(imageData, qrCodeOnly)
+    if (result === null) continue
+    // A photo is a single frame, so two passes must agree on a 1D code.
+    if (!needsConfirmation(result.format) || candidate === result.text) {
+      return result.text
+    }
+    candidate = result.text
+  }
+  return null
 }
 
 // Maps the on-screen frame to video pixels, accounting for object-fit: cover.

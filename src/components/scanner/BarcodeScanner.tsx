@@ -26,6 +26,11 @@ import {
   needsConfirmation,
 } from '@/lib/barcode/decoder'
 import { Enhancement, enhanceImage } from '@/lib/barcode/enhance'
+import {
+  CanvasReadBlockedError,
+  PixelReader,
+  createPixelReader,
+} from '@/lib/barcode/pixels'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 
@@ -72,9 +77,17 @@ const LOAD_MESSAGE =
   'The barcode reader could not be loaded. Check the connection, then try again.'
 const DECODE_MESSAGE =
   'The barcode reader stopped working. Try again, or type the ID instead.'
+const CANVAS_MESSAGE =
+  'The barcode reader only gets blank images, because this browser blocks canvas reading. Allow canvas reading for this site and reload the page, or type the ID instead.'
 
 const describeError = (error: unknown) =>
   error instanceof Error ? `${error.name}: ${error.message}` : 'Unknown error'
+
+// Errors that trying again does not fix.
+const getSetupMessage = (error: unknown) =>
+  error instanceof WebAssemblyUnavailableError ? WEBASSEMBLY_MESSAGE
+  : error instanceof CanvasReadBlockedError ? CANVAS_MESSAGE
+  : null
 
 type Status = 'starting' | 'scanning' | 'done' | 'error'
 
@@ -252,9 +265,6 @@ export const BarcodeScanner = (props: BarcodeScannerProps) => {
     const passes = qrCodeOnly ? QR_CODE_PASSES : DECODE_PASSES
     let frameIndex = 0
     let failures = 0
-    const canvas = document.createElement('canvas')
-    const context = canvas.getContext('2d', { willReadFrequently: true })
-    if (context !== null) context.imageSmoothingQuality = 'high'
 
     const fail = (message: string, cause: unknown) => {
       if (stopped) return
@@ -265,13 +275,12 @@ export const BarcodeScanner = (props: BarcodeScannerProps) => {
       setStatus('error')
     }
 
-    const tick = async (decode: Decoder) => {
+    const tick = async (decode: Decoder, readPixels: PixelReader) => {
       const startedAt = performance.now()
       const video = videoRef.current
       const container = containerRef.current
 
       if (
-        context !== null &&
         video !== null &&
         container !== null &&
         video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
@@ -281,26 +290,13 @@ export const BarcodeScanner = (props: BarcodeScannerProps) => {
         const pass = passes[frameIndex % passes.length]
         frameIndex++
         const scale = Math.min(1, pass.maxWidth / region.width)
-        canvas.width = Math.max(1, Math.round(region.width * scale))
-        canvas.height = Math.max(1, Math.round(region.height * scale))
 
         try {
-          context.drawImage(
+          const imageData = await readPixels(
             video,
-            region.x,
-            region.y,
-            region.width,
-            region.height,
-            0,
-            0,
-            canvas.width,
-            canvas.height,
-          )
-          const imageData = context.getImageData(
-            0,
-            0,
-            canvas.width,
-            canvas.height,
+            region,
+            Math.max(1, Math.round(region.width * scale)),
+            Math.max(1, Math.round(region.height * scale)),
           )
           if (pass.enhance !== null) enhanceImage(imageData, pass.enhance)
 
@@ -334,24 +330,20 @@ export const BarcodeScanner = (props: BarcodeScannerProps) => {
 
       if (!stopped) {
         timer = window.setTimeout(
-          () => void tick(decode),
+          () => void tick(decode, readPixels),
           Math.max(0, SCAN_INTERVAL_MS - (performance.now() - startedAt)),
         )
       }
     }
 
-    void loadDecoder().then(
-      (decode) => {
-        if (!stopped) void tick(decode)
-      },
-      (loadError: unknown) => {
-        fail(
-          loadError instanceof WebAssemblyUnavailableError ? WEBASSEMBLY_MESSAGE
-          : LOAD_MESSAGE,
-          loadError,
-        )
-      },
-    )
+    void loadDecoder()
+      .then((decode) => {
+        const readPixels = createPixelReader()
+        if (!stopped) void tick(decode, readPixels)
+      })
+      .catch((startError: unknown) => {
+        fail(getSetupMessage(startError) ?? LOAD_MESSAGE, startError)
+      })
 
     return () => {
       stopped = true
@@ -364,9 +356,14 @@ export const BarcodeScanner = (props: BarcodeScannerProps) => {
     setPhotoMessage(null)
     try {
       const decode = await loadDecoder()
+      const readPixels = createPixelReader()
       const bitmap = await createImageBitmap(photo)
-      const text = await decodePhoto(decode, bitmap, qrCodeOnly)
-      bitmap.close()
+      const text = await decodePhoto(
+        decode,
+        readPixels,
+        bitmap,
+        qrCodeOnly,
+      ).finally(() => bitmap.close())
       if (text === null) {
         setPhotoMessage(
           `No ${codeName} found in the photo. Take it again with the code in the middle and no reflection on it.`,
@@ -377,7 +374,8 @@ export const BarcodeScanner = (props: BarcodeScannerProps) => {
     } catch (photoError) {
       console.error('Reading the photo failed', photoError)
       setPhotoMessage(
-        `The photo could not be read. ${describeError(photoError)}`,
+        getSetupMessage(photoError) ??
+          `The photo could not be read. ${describeError(photoError)}`,
       )
     } finally {
       setReadingPhoto(false)
@@ -592,13 +590,11 @@ const ScannerControl = (props: ScannerControlProps) => {
 // Reads a still photo with the same passes as the preview frames.
 const decodePhoto = async (
   decode: Decoder,
+  readPixels: PixelReader,
   photo: ImageBitmap,
   qrCodeOnly: boolean,
 ) => {
-  const canvas = document.createElement('canvas')
-  const context = canvas.getContext('2d', { willReadFrequently: true })
-  if (context === null) return null
-
+  const region = { x: 0, y: 0, width: photo.width, height: photo.height }
   let candidate: string | null = null
   for (const pass of qrCodeOnly ? QR_CODE_PASSES : DECODE_PASSES) {
     const scale = Math.min(
@@ -606,11 +602,12 @@ const decodePhoto = async (
       PHOTO_MAX_SIZE / Math.max(photo.width, photo.height),
       pass.maxWidth / photo.width,
     )
-    canvas.width = Math.max(1, Math.round(photo.width * scale))
-    canvas.height = Math.max(1, Math.round(photo.height * scale))
-    context.imageSmoothingQuality = 'high'
-    context.drawImage(photo, 0, 0, canvas.width, canvas.height)
-    const imageData = context.getImageData(0, 0, canvas.width, canvas.height)
+    const imageData = await readPixels(
+      photo,
+      region,
+      Math.max(1, Math.round(photo.width * scale)),
+      Math.max(1, Math.round(photo.height * scale)),
+    )
     if (pass.enhance !== null) enhanceImage(imageData, pass.enhance)
 
     const result = await decode(imageData, qrCodeOnly)
